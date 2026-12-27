@@ -29,14 +29,13 @@ from mitmproxy import command
 from mitmproxy import flow
 from mitmproxy import hooks
 from mitmproxy.addonmanager import Loader
-from mitmproxy.ctx import master
 from mitmproxy.log import ALERT
 from mitmproxy import io
 from hashlib import sha256
 
 # --- Configuration ---
 # This is your current local version
-CURRENT_LOCAL_VERSION = "1.0.3"
+CURRENT_LOCAL_VERSION = "1.0.4"
 
 # GitHub repository details for update checking
 GITHUB_REPO_OWNER = "jeromesegura"
@@ -143,13 +142,13 @@ def get_latest_github_version(owner: str, repo: str) -> str | None:
         # The 'tag_name' field holds the version tag
         return data.get('tag_name')
     except requests.exceptions.RequestException as e:
-        ctx.log.warn(f"fiddleitm: Failed to fetch latest GitHub release for {owner}/{repo}: {e}")
+        logging.warning(f"fiddleitm: Failed to fetch latest GitHub release for {owner}/{repo}: {e}")
         return None
     except json.JSONDecodeError:
-        ctx.log.warn(f"fiddleitm: Failed to parse GitHub API response for {owner}/{repo} (invalid JSON).")
+        logging.warning(f"fiddleitm: Failed to parse GitHub API response for {owner}/{repo} (invalid JSON).")
         return None
     except Exception as e:
-        ctx.log.error(f"fiddleitm: An unexpected error occurred while fetching GitHub release: {e}")
+        logging.error(f"fiddleitm: An unexpected error occurred while fetching GitHub release: {e}")
         return None
 
 
@@ -158,9 +157,9 @@ class Fiddleitm:
 
     def __init__(self):
         """Initializes the Fiddleitm addon."""
-        ctx.log.info('#################')
-        ctx.log.info(f'fiddleitm v.{self.version_local}')
-        ctx.log.info('#################')
+        logging.info('#################')
+        logging.info(f'fiddleitm v.{self.version_local}')
+        logging.info('#################')
 
         self.parsed_rules = []
         
@@ -175,13 +174,13 @@ class Fiddleitm:
         self._has_internet_connection = self.internet_connection()
 
         if self._has_internet_connection:
-            ctx.log.info('Internet connection detected.')
+            logging.info('Internet connection detected.')
             self.check_mitmproxy_version()
             self.check_fiddleitm_update(self.version_local)
         else:
-            ctx.log.info('Offline mode: No internet connection detected.')
+            logging.info('Offline mode: No internet connection detected.')
 
-        ctx.log.info("Fiddleitm addon initialized")
+        logging.info("Fiddleitm addon initialized")
 
         self.load_rules() # load_rules will handle all rule loading, including main and local
 
@@ -234,19 +233,19 @@ class Fiddleitm:
         """
         if "custom_user_agent" in updated:
             self.custom_user_agent = ctx.options.custom_user_agent
-            ctx.log.info(f"fiddleitm: Custom User-Agent set to: {self.custom_user_agent}")
+            logging.info(f"fiddleitm: Custom User-Agent set to: {self.custom_user_agent}")
         if "custom_referer" in updated:
             self.custom_referer = ctx.options.custom_referer
-            ctx.log.info(f"fiddleitm: Custom Referer set to: {self.custom_referer}")
+            logging.info(f"fiddleitm: Custom Referer set to: {self.custom_referer}")
         if "custom_accept_language" in updated:
             self.custom_accept_language = ctx.options.custom_accept_language
-            ctx.log.info(f"fiddleitm: Custom Accept-Language set to: {self.custom_accept_language}")       
+            logging.info(f"fiddleitm: Custom Accept-Language set to: {self.custom_accept_language}")       
         if "log_events" in updated:
             self.log_events_enabled = ctx.options.log_events
-            ctx.log.info(f"fiddleitm: Event logging {'enabled' if self.log_events_enabled else 'disabled'}.")      
+            logging.info(f"fiddleitm: Event logging {'enabled' if self.log_events_enabled else 'disabled'}.")      
         if "traffic_lite" in updated:
             self.traffic_lite_enabled = ctx.options.traffic_lite
-            ctx.log.info(f"fiddleitm: Traffic Lite mode {'enabled' if self.traffic_lite_enabled else 'disabled'}.")
+            logging.info(f"fiddleitm: Traffic Lite mode {'enabled' if self.traffic_lite_enabled else 'disabled'}.")
 
     def check_mitmproxy_version(self):
         """ Check for the latest version of mitmproxy """
@@ -256,27 +255,24 @@ class Fiddleitm:
             response = session.get("https://github.com/mitmproxy/mitmproxy/releases/latest", timeout=5)
             response.raise_for_status()
             mitmproxy_version = response.url.split("/").pop()
-            ctx.log.info(f'->> The latest version for mitmproxy is: {mitmproxy_version}')
+            logging.info(f'->> The latest version for mitmproxy is: {mitmproxy_version}')
         except requests.exceptions.RequestException as e:
-            ctx.log.warn(f"Failed to check mitmproxy version: {e}")
+            logging.warning(f"Failed to check mitmproxy version: {e}")
 
     def internet_connection(self) -> bool:
         """ Check for internet connection """
+        session = requests.Session()
+        session.trust_env = False
         try:
-            os.environ['no_proxy'] = '*' # Temporarily bypass any proxy for this check
-            response = requests.get("https://google.com", timeout=5)
-            response.raise_for_status()
+            session.get("https://github.com", timeout=5).raise_for_status()
             return True
         except requests.exceptions.RequestException as e:
-            ctx.log.debug(f"Internet connection check failed: {e}")
+            logging.debug(f"Internet connection check failed: {e}")
             return False
-        finally:
-            if 'no_proxy' in os.environ:
-                del os.environ['no_proxy'] # Clean up
 
     def check_fiddleitm_update(self, version_local: str):
         """ Check for fiddleitm update using the shared get_latest_github_version function. """
-        ctx.log.info(f"fiddleitm: Checking for updates (current version: {version_local})...")
+        logging.info(f"fiddleitm: Checking for updates (current version: {version_local})...")
 
         version_online_str = get_latest_github_version(GITHUB_REPO_OWNER, GITHUB_REPO_NAME)
         session = requests.Session() # Needs a session for the download later
@@ -289,21 +285,21 @@ class Fiddleitm:
                 parsed_version_online = _simple_version_to_tuple(version_online_str)
 
                 if parsed_version_online > parsed_version_local:
-                    ctx.log.alert('\a') # Bell sound for attention (now back to ALERT for purple)
-                    ctx.log.alert(f'---')
-                    ctx.log.alert(f'### NEW fiddleitm UPDATE AVAILABLE! ###')
-                    ctx.log.alert(f'Your version: {version_local}')
-                    ctx.log.alert(f'Latest version: {version_online_str}')
-                    ctx.log.alert('Fiddleitm will attempt to auto-reload after update. If issues persist, please restart mitmproxy.')
-                    ctx.log.alert(f'---')
+                    logging.log(ALERT, '\a') # Bell sound for attention (now back to ALERT for purple)
+                    logging.log(ALERT, f'---')
+                    logging.log(ALERT, f'### NEW fiddleitm UPDATE AVAILABLE! ###')
+                    logging.log(ALERT, f'Your version: {version_local}')
+                    logging.log(ALERT, f'Latest version: {version_online_str}')
+                    logging.log(ALERT, 'Fiddleitm will attempt to auto-reload after update. If issues persist, please restart mitmproxy.')
+                    logging.log(ALERT, f'---')
 
                     # Prompt for download - this will block mitmproxy until answered
                     answer = input('Would you like to install it now? (y/n)\n')
                     if answer.lower() == "y":
-                        ctx.log.info(f"Installing v.{version_online_str}...")
+                        logging.info(f"Installing v.{version_online_str}...")
                         # Construct the raw file URL using the tag name
                         url = f"https://raw.githubusercontent.com/{GITHUB_REPO_OWNER}/{GITHUB_REPO_NAME}/{version_online_str}/fiddleitm.py"
-                        filename = os.path.basename(__file__)
+                        filename = os.path.abspath(__file__)
 
                         try:
                             # Use a temporary file to download, then replace the original
@@ -311,28 +307,29 @@ class Fiddleitm:
                                 download_response = session.get(url, timeout=10)
                                 download_response.raise_for_status()
                                 temp_file.write(download_response.content)
+                            compile(download_response.content, filename, "exec") # reject broken downloads
 
                             shutil.copy2(temp_file.name, filename)
-                            ctx.log.info(f"Downloaded and replaced {filename} successfully!")
-                            ctx.log.info("Mitmproxy should auto-reload the new version. If not, please restart.")
+                            logging.info(f"Downloaded and replaced {filename} successfully!")
+                            logging.info("Mitmproxy should auto-reload the new version. If not, please restart.")
                         except requests.exceptions.RequestException as e:
-                            ctx.log.error(f"Failed to download update from {url}: {e}")
+                            logging.error(f"Failed to download update from {url}: {e}")
                         except shutil.Error as e:
-                            ctx.log.error(f"Failed to replace {filename}: {e}. You might need to manually replace it.")
+                            logging.error(f"Failed to replace {filename}: {e}. You might need to manually replace it.")
                         except Exception as e:
-                            ctx.log.error(f"An unexpected error occurred during update: {e}")
+                            logging.error(f"An unexpected error occurred during update: {e}")
                         finally:
                             # Clean up the temporary file
                             if os.path.exists(temp_file.name):
                                 os.remove(temp_file.name)
                     else:
-                        ctx.log.info("Update deferred by user.")
+                        logging.info("Update deferred by user.")
                 else:
-                    ctx.log.info(f"fiddleitm: You are running the latest version ({version_local}).")
+                    logging.info(f"fiddleitm: You are running the latest version ({version_local}).")
             except Exception as e:
-                ctx.log.warn(f"fiddleitm: Error comparing versions ('{version_local}' vs '{version_online_str}'): {e}")
+                logging.warning(f"fiddleitm: Error comparing versions ('{version_local}' vs '{version_online_str}'): {e}")
         else:
-            ctx.log.warn("fiddleitm: Could not retrieve online version for update check.")
+            logging.warning("fiddleitm: Could not retrieve online version for update check.")
 
     def _compile_regexes(self, rules_list):
         """
@@ -352,31 +349,38 @@ class Fiddleitm:
                                         condition["value"] = re.compile(value_str)
                                     except re.error as e:
                                         rule_name = rule.get("rule_name", "Unnamed Rule")
-                                        ctx.log.error(f"Fiddleitm: Invalid regex '{value_str}' in rule '{rule_name}': {e}")
+                                        logging.error(f"Fiddleitm: Invalid regex '{value_str}' in rule '{rule_name}': {e}")
                                         condition["value"] = None # Invalidate the regex
                                 else:
                                     rule_name = rule.get("rule_name", "Unnamed Rule")
-                                    ctx.log.warn(f"Fiddleitm: Empty regex value in rule '{rule_name}'. Skipping condition.")
+                                    logging.warning(f"Fiddleitm: Empty regex value in rule '{rule_name}'. Skipping condition.")
                     else:
                         rule_name = rule.get("rule_name", "Unnamed Rule")
-                        ctx.log.warn(f"Fiddleitm: Rule '{rule_name}' conditions not properly nested. Skipping compilation.")
+                        logging.warning(f"Fiddleitm: Rule '{rule_name}' conditions not properly nested. Skipping compilation.")
 
     def load_rules(self):
         """Loads both main and local rules into memory."""
-        self.parsed_rules = [] # Clear existing rules before loading
+        previous_rules, self.parsed_rules = self.parsed_rules, []
+        self._main_rules_loaded = False
 
         # Conditionally load main rules based on internet connection status
         if self._has_internet_connection: # Use the status determined in __init__
             self.load_main_rules()
         else:
-            ctx.log.info('Fiddleitm: Skipping main rules load (offline).')
+            logging.info('Fiddleitm: Skipping main rules load (offline).')
+
+        if not self._main_rules_loaded and getattr(self, "_main_rules", None):
+            logging.warning("Fiddleitm: Keeping previously loaded main rules.")
+            self.parsed_rules.extend(self._main_rules)
 
         self.load_local_rules()
-        ctx.log.info(f"Fiddleitm: Total rules loaded: {len(self.parsed_rules)}")
+        if not self.parsed_rules:
+            self.parsed_rules = previous_rules
+        logging.info(f"Fiddleitm: Total rules loaded: {len(self.parsed_rules)}")
 
     def load_main_rules(self):
         """Downloads and loads main rules from a specified URL."""
-        ctx.log.info(f"Fiddleitm: Loading main rules from {RULES_URL}...")
+        logging.info(f"Fiddleitm: Loading main rules from {RULES_URL}...")
         session = requests.Session()
         session.trust_env = False # Ensure this is active for the session
         try:
@@ -386,44 +390,46 @@ class Fiddleitm:
             rules_data = json.loads(response.text)
 
             if not isinstance(rules_data, list):
-                ctx.log.error("Fiddleitm: Main rules file is not a list/array of rules. Skipping.")
+                logging.error("Fiddleitm: Main rules file is not a list/array of rules. Skipping.")
                 return
 
             self._compile_regexes(rules_data) # Compile regexes in the loaded data
             self.parsed_rules.extend(rules_data) # Add them to the main list
-            ctx.log.info(f"Fiddleitm: -> {len(rules_data)} main rules loaded successfully.")
+            self._main_rules = rules_data
+            self._main_rules_loaded = True
+            logging.info(f"Fiddleitm: -> {len(rules_data)} main rules loaded successfully.")
         except requests.exceptions.RequestException as e:
-            ctx.log.error(f"Fiddleitm: Failed to download main rules from {RULES_URL}: {e}. Ensure URL is correct and accessible.")
+            logging.error(f"Fiddleitm: Failed to download main rules from {RULES_URL}: {e}. Ensure URL is correct and accessible.")
         except json.JSONDecodeError as e:
-            ctx.log.error(f"Fiddleitm: Failed to parse main rules (invalid JSON format): {e}")
+            logging.error(f"Fiddleitm: Failed to parse main rules (invalid JSON format): {e}")
         except Exception as e:
-            ctx.log.error(f"Fiddleitm: An unexpected error occurred loading main rules: {e}")
+            logging.error(f"Fiddleitm: An unexpected error occurred loading main rules: {e}")
 
 
     def load_local_rules(self):
         """Loads rules from a local file (e.g., localrules.json)."""
-        ctx.log.info(f"Fiddleitm: Loading local rules from {LOCAL_RULES_FILE}...")
+        logging.info(f"Fiddleitm: Loading local rules from {LOCAL_RULES_FILE}...")
         if os.path.isfile(LOCAL_RULES_FILE):
             try:
                 with open(LOCAL_RULES_FILE, 'r', encoding='utf-8') as f:
                     rules_data = json.load(f)
 
                     if not isinstance(rules_data, list):
-                        ctx.log.error(f"Fiddleitm: Local rules file is not a list/array of rules. Skipping.")
+                        logging.error(f"Fiddleitm: Local rules file is not a list/array of rules. Skipping.")
                         return
 
                     self._compile_regexes(rules_data) # Compile regexes in the loaded data
                     self.parsed_rules.extend(rules_data) # Add them to the main list
-                    ctx.log.info(f"Fiddleitm: -> {len(rules_data)} local rules loaded successfully.")
+                    logging.info(f"Fiddleitm: -> {len(rules_data)} local rules loaded successfully.")
             except FileNotFoundError:
                 # This should ideally not happen due to os.path.isfile check, but good for robustness
-                ctx.log.error(f"Fiddleitm: Local rules file '{LOCAL_RULES_FILE}' not found. This indicates a logic error.")
+                logging.error(f"Fiddleitm: Local rules file '{LOCAL_RULES_FILE}' not found. This indicates a logic error.")
             except json.JSONDecodeError as e:
-                ctx.log.error(f"Fiddleitm: Failed to parse local rules (invalid JSON format): {e}")
+                logging.error(f"Fiddleitm: Failed to parse local rules (invalid JSON format): {e}")
             except Exception as e:
-                ctx.log.error(f"Fiddleitm: An unexpected error occurred loading local rules: {e}")
+                logging.error(f"Fiddleitm: An unexpected error occurred loading local rules: {e}")
         else:
-            ctx.log.info(f"Fiddleitm: No local rules file found at {LOCAL_RULES_FILE}. Skipping local rules load.")
+            logging.info(f"Fiddleitm: No local rules file found at {LOCAL_RULES_FILE}. Skipping local rules load.")
 
     def _get_target_data(self, key: str, flow: http.HTTPFlow):
         """Helper to extract data from flow based on key."""
@@ -449,11 +455,14 @@ class Fiddleitm:
         elif key == "host_ip":
             return flow.server_conn.peername[0] if flow.server_conn and flow.server_conn.peername else "N/A"
         elif key == "response_body":
+            content_type = flow.response.headers.get("Content-Type", "").split(';')[0].strip().lower() if flow.response else ""
+            if INCLUDED_CONTENT_TYPES and content_type and content_type not in INCLUDED_CONTENT_TYPES:
+                return None
             if flow.response and flow.response.raw_content:
                 try:
                     return flow.response.content.decode('utf-8', errors='ignore')
                 except Exception as e:
-                    ctx.log.warn(f"Failed to decode response_body for rule check: {e}")
+                    logging.warning(f"Failed to decode response_body for rule check: {e}")
                     return None
             return None
         elif key == "request_body":
@@ -461,12 +470,13 @@ class Fiddleitm:
                 try:
                     return flow.request.content.decode('utf-8', errors='ignore')
                 except Exception as e:
-                    ctx.log.warn(f"Failed to decode request_body for rule check: {e}")
+                    logging.warning(f"Failed to decode request_body for rule check: {e}")
                     return None
             return None
         elif key == "response_body_sha256":
             if flow.response and flow.response.raw_content:
-                return sha256(flow.response.raw_content).hexdigest()
+                body = flow.response.get_content(strict=False)
+                return sha256(body).hexdigest()
             return None
         elif key.startswith("request_header_"):
             header_name = key.replace("request_header_", "")
@@ -481,7 +491,7 @@ class Fiddleitm:
                 return len(flow.response.raw_content) # Returns size in bytes
             return 0 # Return 0 if no response or no content
         else:
-            ctx.log.warn(f"Fiddleitm: Unknown condition key '{key}'.")
+            logging.warning(f"Fiddleitm: Unknown condition key '{key}'.")
             return None
 
     def _evaluate_single_condition(self, condition, flow: http.HTTPFlow):
@@ -494,10 +504,14 @@ class Fiddleitm:
         condition_type = condition.get("type")
 
         if value is None:
-            ctx.log.debug(f"Condition value is None for key '{key}'. Skipping.")
+            logging.debug(f"Condition value is None for key '{key}'. Skipping.")
             return False # Invalid condition
 
         target_data = self._get_target_data(key, flow)
+
+        if key == "response_body_sha256" and target_data is not None and condition_type == "string":
+            wire = sha256(flow.response.raw_content).hexdigest()
+            return value.lower() in (target_data, wire)
 
         if target_data is None:
             # Data source for this key was not available in the flow at this hook stage.
@@ -512,31 +526,31 @@ class Fiddleitm:
             if isinstance(value, re.Pattern):
                 return value.search(target_data) is not None
             else:
-                ctx.log.error(f"Fiddleitm: Regex for key '{key}' was not compiled. Rule might be malformed.")
+                logging.error(f"Fiddleitm: Regex for key '{key}' was not compiled. Rule might be malformed.")
                 return False
         elif condition_type == "numeric_equals":
             try:
                 # Ensure both are numeric for comparison
                 return float(target_data) == float(value) # Changed to '==' for equals
             except (ValueError, TypeError):
-                ctx.log.warn(f"Fiddleitm: Invalid numeric comparison for key '{key}'.")
+                logging.warning(f"Fiddleitm: Invalid numeric comparison for key '{key}'.")
                 return False
         elif condition_type == "numeric_greater_than":
             try:
                 # Ensure both are numeric for comparison
                 return float(target_data) > float(value)
             except (ValueError, TypeError):
-                ctx.log.warn(f"Fiddleitm: Invalid numeric comparison for key '{key}'.")
+                logging.warning(f"Fiddleitm: Invalid numeric comparison for key '{key}'.")
                 return False
         elif condition_type == "numeric_lesser_than":
             try:
                 # Ensure both are numeric for comparison
                 return float(target_data) < float(value) # Changed to '<' for lesser than
             except (ValueError, TypeError):
-                ctx.log.warn(f"Fiddleitm: Invalid numeric comparison for key '{key}'.")
+                logging.warning(f"Fiddleitm: Invalid numeric comparison for key '{key}'.")
                 return False
         else:
-            ctx.log.warn(f"Fiddleitm: Unknown condition type '{condition_type}' for key '{key}'.")
+            logging.warning(f"Fiddleitm: Unknown condition type '{condition_type}' for key '{key}'.")
             return False
 
     def check_rules(self, flow: http.HTTPFlow, phase: str):
@@ -558,26 +572,23 @@ class Fiddleitm:
             # This prevents the function from attempting to evaluate
             # response-based rules in the request phase, and vice-versa.
             has_request_condition = any(
-                c.get("key").startswith(("full_url", "url_path", "url_host", "request_body", "host_ip", "request_header_"))
+                str(c.get("key", "")).startswith(("full_url", "url_path", "url_host", "request_body", "host_ip", "request_header_"))
                 for and_group in conditions_groups
                 for c in and_group
             )
             has_response_condition = any(
-                c.get("key").startswith(("response_body", "response_body_sha256", "response_header_")) or c.get("key") == "status_code"
+                str(c.get("key", "")).startswith(("response_body", "response_body_sha256", "response_header_")) or c.get("key") == "status_code"
                 for and_group in conditions_groups
                 for c in and_group
             )
 
             if phase == 'request' and has_response_condition:
                 continue
-            if phase == 'response' and has_request_condition and not has_response_condition:
-                continue
-
             rule_matched = False
             # Iterate through each 'OR' group
             for and_group in conditions_groups:
-                if not isinstance(and_group, list):
-                    ctx.log.warn(f"Fiddleitm: Rule '{rule_name}' has malformed condition group. Skipping.")
+                if not isinstance(and_group, list) or not and_group:
+                    logging.warning(f"Fiddleitm: Rule '{rule_name}' has malformed condition group. Skipping.")
                     continue
 
                 # Assume this AND group matches until a condition fails
@@ -593,7 +604,7 @@ class Fiddleitm:
                     break # If any AND group matches, the whole rule matches (OR logic)
 
             if rule_matched:
-                ctx.log.alert('\a') # Bell sound for attention
+                logging.log(ALERT, '\a') # Bell sound for attention
                 # Construct the message including the reference URL if it exists
                 msg = f"Fiddleitm: Matched rule '{rule_name}' for {flow.request.pretty_url}"
                 if reference_url:
@@ -602,10 +613,10 @@ class Fiddleitm:
                 flow.comment = rule_name
                 if emoji_name:
                     flow.marked = emoji_name
-                    ctx.log.info(f"{msg}")
+                    logging.info(f"{msg}")
                 else:
                     flow.marked = ":red_circle:"
-                    ctx.log.info(msg)
+                    logging.info(msg)
                 
                 self._log_matched_rule(flow, rule_name)
                 # IMPORTANT: Break after the first match to prevent multiple marks/logs for one flow
@@ -647,9 +658,9 @@ class Fiddleitm:
                 )
             # The 'with' statement automatically flushes and closes the file,
             # releasing the lock immediately after writing.
-            ctx.log.debug(f"Logged event to rules.log for rule '{rule_name}'")
+            logging.debug(f"Logged event to rules.log for rule '{rule_name}'")
         except Exception as e:
-            ctx.log.error(f"Fiddleitm: Failed to write to rules.log for rule '{rule_name}': {e}")
+            logging.error(f"Fiddleitm: Failed to write to rules.log for rule '{rule_name}': {e}")
             
     def request(self, flow: http.HTTPFlow) -> None:
         """
@@ -674,8 +685,8 @@ class Fiddleitm:
 
         # Drop images, videos and other large content (if option is enabled)
         if self.traffic_lite_enabled: # Use instance variable updated by configure
-            if any(ext in flow.request.pretty_url.lower() for ext in DROPPED_EXTENSIONS):
-                ctx.log.info(f"Traffic Lite: Killing flow for {flow.request.pretty_url}")
+            if flow.request.path.split('?', 1)[0].split('#', 1)[0].lower().endswith(DROPPED_EXTENSIONS):
+                logging.info(f"Traffic Lite: Killing flow for {flow.request.pretty_url}")
                 flow.kill()
                 return # No need to check rules if flow is killed
 
@@ -691,23 +702,11 @@ class Fiddleitm:
         if not isinstance(flow, http.HTTPFlow):
             return
         
-        # Ensure there's a response and content before proceeding
-        if not flow.response or not flow.response.content:
+        if not flow.response:
             return
 
-        # If INCLUDED_CONTENT_TYPES is configured, only process flows matching those types.
-        if INCLUDED_CONTENT_TYPES:
-            content_type_full = flow.response.headers.get("Content-Type", "").lower()
-
-            # Extract only the MIME type part (e.g., "application/javascript" from "application/javascript; charset=utf-8")
-            content_type_base = content_type_full.split(';')[0].strip()
-
-            if content_type_base not in INCLUDED_CONTENT_TYPES:
-                return # Stop processing this flow
-
-        # Call check_rules in the response hook.
-        # The `check_rules` function has a safeguard (flow.comment)
-        # to prevent re-processing if a rule already matched in the request hook.
+        # Empty bodies (redirects) and unlisted content types are still checked;
+        # body text conditions are filtered in _get_target_data.
         self.check_rules(flow, phase='response')
 
     @command.command("fiddleitm.runrules")
@@ -716,49 +715,23 @@ class Fiddleitm:
         Reloads rules and re-evaluates them against the currently selected flows.
         Usage: `:fiddleitm.runrules @tracked` (to run on all flows) or select flows
         """
-        ctx.log.info("Fiddleitm: Reloading rules and re-running checks on selected flows...")
+        logging.info("Fiddleitm: Reloading rules and re-running checks on selected flows...")
         # Call load_rules, which now clears and reloads both main and local rules
         self.load_rules()
 
         rechecked_flows = 0
         
-        # First pass: check for request-based rules
-        ctx.log.info("Fiddleitm: Running request-based rules...")
         for f in flows:
             if isinstance(f, http.HTTPFlow):
                 # Clear previous marks and comments to allow a fresh evaluation
-                f.comment = None
-                f.marked = False
-                # Call check_rules for the 'request' phase
+                f.comment = ""
+                f.marked = ""
                 self.check_rules(f, phase='request')
+                if f.response:
+                    self.check_rules(f, phase='response')
                 rechecked_flows += 1
 
-        # Second pass: check for response-based rules
-        ctx.log.info("Fiddleitm: Running response-based rules...")
-        for f in flows:
-            if  isinstance(f, http.HTTPFlow) and f.response and f.response.content:
-                # If INCLUDED_CONTENT_TYPES is configured, only process flows matching those types.
-                if INCLUDED_CONTENT_TYPES:
-                    print(f"Checking {f.request.url}...")
-                    content_type_full = f.response.headers.get("Content-Type", "").lower()
-
-                    # Extract only the MIME type part (e.g., "application/javascript" from "application/javascript; charset=utf-8")
-                    content_type_base = content_type_full.split(';')[0].strip()
-                    print(content_type_base)
-
-                    if content_type_base in INCLUDED_CONTENT_TYPES:                
-                        print(f"Processing {f.request.url} with restricted content types")
-                        # This second call is only for flows that were NOT matched in the first pass
-                        self.check_rules(f, phase='response')
-                    else:
-                        print(f"Ignore this flow")
-                
-                else:
-                    print(f"Processing {f.request.url}")
-                    # This second call is only for flows that were NOT matched in the first pass
-                    self.check_rules(f, phase='response') 
-
-        ctx.log.info(f"Fiddleitm: Rechecked {rechecked_flows} HTTP flows.")
+        logging.info(f"Fiddleitm: Rechecked {rechecked_flows} HTTP flows.")
         # Trigger an update hook to refresh the mitmproxy UI (web and console)
         ctx.master.addons.trigger(hooks.UpdateHook(flows))
 
@@ -778,13 +751,13 @@ class Fiddleitm:
         Usage: fiddleitm.save [flows] <filename>
         """
         if not filename:
-            ctx.log.info("Usage: fiddleitm.save [flows] <filename>")
-            ctx.log.info("Example: :fiddleitm.save @all my_session.mitm")
-            ctx.log.info("Example: :fiddleitm.save my_selected_flows.mitm")
+            logging.info("Usage: fiddleitm.save [flows] <filename>")
+            logging.info("Example: :fiddleitm.save @all my_session.mitm")
+            logging.info("Example: :fiddleitm.save my_selected_flows.mitm")
             return
 
         if not flows:
-            ctx.log.info("Fiddleitm: No flows provided. Please select flows or use '@all'.")
+            logging.info("Fiddleitm: No flows provided. Please select flows or use '@all'.")
             return
 
         try:
@@ -794,14 +767,14 @@ class Fiddleitm:
                 
                 for flow_obj in flows:
                     writer.add(flow_obj)
-            ctx.log.info(f"Fiddleitm: Successfully saved {len(flows)} flows to '{filename}'")
+            logging.info(f"Fiddleitm: Successfully saved {len(flows)} flows to '{filename}'")
         except IOError as e:
-            ctx.log.error(f"Fiddleitm: Could not write to file '{filename}': {e}")
+            logging.error(f"Fiddleitm: Could not write to file '{filename}': {e}")
         except Exception as e:
-            ctx.log.error(f"Fiddleitm: An unexpected error occurred while saving flows: {e}")
+            logging.error(f"Fiddleitm: An unexpected error occurred while saving flows: {e}")
     
     def done(self):
         """Mitmproxy event hook: Called when the addon is unloaded."""
-        ctx.log.info("Fiddleitm addon unloaded.")
+        logging.info("Fiddleitm addon unloaded.")
 
 addons = [Fiddleitm()]
