@@ -1,5 +1,24 @@
 [
   {
+    "rule_name": "Motorola BR affiliate hijacker",
+    "reference": null,
+    "emoji_name": ":money_with_wings:",
+    "conditions": [
+      [
+        {
+          "key": "response_body",
+          "value": "function _0x[0-9a-f]{4}\\(\\)\\{const _0x[0-9a-f]{6}=\\[",
+          "type": "regex"
+        },
+        {
+          "key": "response_body",
+          "value": "(?:n|\\\\x6e)(?:O|\\\\x4f)(?:z|\\\\x7a)(?:w|\\\\x77)(?:n|\\\\x6e)(?:R|\\\\x52)(?:B|\\\\x42)(?:3|\\\\x33)(?:v|\\\\x76)(?:0|\\\\x30)|(?:J|\\\\x4a)(?:A|\\\\x41)(?:g|\\\\x67)(?:v|\\\\x76)(?:J|\\\\x4a)(?:A|\\\\x41)(?:2|\\\\x32)(?:9|\\\\x39)(?:1|\\\\x31)(?:D|\\\\x44)",
+          "type": "regex"
+        }
+      ]
+    ]
+  },
+  {
     "rule_name": "5555 skimmer",
     "reference": null,
     "emoji_name": ":credit_card:",
