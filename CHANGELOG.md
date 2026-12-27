@@ -1,5 +1,15 @@
 # Release History
 
+## December 27 2026: fiddleitm 1.0.4
+- Fixed startup on recent mitmproxy versions (tested on 12.3.2)
+- Header, status, URL and IP rules now run on empty responses and all content types
+- Traffic lite now matches the file extension in the path only
+- SHA-256 rules match the decoded or compressed body
+- Empty condition groups no longer match every flow
+- A failed rule reload keeps the previous rules
+- Self-update now replaces the running script and rejects files that do not compile
+- Connectivity check no longer changes the no_proxy setting
+
 ## August 17 2025: fiddleitm 1.0.3
 
 - Improved rules parsing based on request or response phases
