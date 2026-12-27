@@ -1,5 +1,48 @@
 [
   {
+    "rule_name": "DarkSword iOS exploit loader",
+    "reference": null,
+    "emoji_name": ":skull:",
+    "conditions": [
+      [
+        {
+          "key": "response_body",
+          "value": "__ds_emb",
+          "type": "string"
+        },
+        {
+          "key": "response_body",
+          "value": "ds-wc-crash|ds-stage|__ds_wc_reload",
+          "type": "regex"
+        }
+      ],
+      [
+        {
+          "key": "response_body",
+          "value": "DS_PARENT ev=",
+          "type": "string"
+        },
+        {
+          "key": "response_body",
+          "value": "/api/ds/log",
+          "type": "string"
+        }
+      ],
+      [
+        {
+          "key": "response_body",
+          "value": "nitros-handoff",
+          "type": "string"
+        },
+        {
+          "key": "response_body",
+          "value": "x-safari-https://",
+          "type": "string"
+        }
+      ]
+    ]
+  },
+  {
     "rule_name": "Motorola BR affiliate hijacker",
     "reference": null,
     "emoji_name": ":money_with_wings:",
